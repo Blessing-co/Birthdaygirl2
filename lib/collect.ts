@@ -2,8 +2,8 @@ import { CATEGORIES, matchesCategory } from "./categories";
 import { brandFrom, clean, parsePage, safeUrl, sameSite, uniqueByUrl, type Source } from "./parse";
 import type { Offer, Snapshot, SourceResult } from "./types";
 
+// Jumia is left out: its terms ban automated collection without written consent.
 export const SOURCES: Source[] = [
-  { name: "Jumia Ghana", url: "https://www.jumia.com.gh/", country: "Ghana" },
   { name: "Melcom", url: "https://melcom.com/", country: "Ghana" },
   { name: "Mehia", url: "https://mehia.com.gh/", country: "Ghana" },
   { name: "Baahe", url: "https://baahe.org/", country: "Ghana" },
@@ -72,7 +72,6 @@ async function collectSource(source: Source, subcategory: string, checkedAt: str
       ["/", { s: keyword, post_type: "product" }],
       ["/search", { q: keyword, type: "product" }]
     ];
-    if (source.name === "Jumia Ghana") paths.push(["/catalog/", { q: keyword }]);
     for (const [path, params] of paths) {
       const url = new URL(path, source.url);
       url.search = new URLSearchParams(params).toString();

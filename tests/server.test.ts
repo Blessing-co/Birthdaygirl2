@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sameSite } from "../lib/parse";
 import { mergeSnapshot } from "../lib/snapshot";
+import { elsewhere } from "../lib/elsewhere";
+import { SOURCES } from "../lib/collect";
 import type { Offer, Snapshot } from "../lib/types";
 
 test("buy links must stay on the store's own site", () => {
@@ -19,4 +21,9 @@ test("keeps recent offers of a store that is down", () => {
   const next: Snapshot = { checkedAt: "", offers: [], sources: [
     { source: "Down", status: "blocked_or_unavailable", count: 0 }, { source: "Up", status: "no_matching_public_promotions", count: 0 }] };
   assert.deepEqual(mergeSnapshot(previous, next, now).offers, [previous.offers[0]]);
+});
+
+test("shop links encode the search words and Jumia is not collected", () => {
+  assert.ok(elsewhere("a&b/c").every(s => s.href.includes("a%26b%2Fc")));
+  assert.equal(SOURCES.some(s => s.name.startsWith("Jumia")), false);
 });

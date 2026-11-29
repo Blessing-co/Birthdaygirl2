@@ -1,10 +1,16 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
 import { after } from "next/server";
-import { collectCategory } from "../collect";
+import { collectCategory, SOURCES } from "../collect";
 import { mergeSnapshot } from "../snapshot";
 import type { Snapshot } from "../types";
 import { db } from "./db";
+
+// Saved or cached offers from a store that was removed or switched off are never shown.
+const allowed = (data: Snapshot, off: string[]): Snapshot => {
+  const ok = (name: string) => !off.includes(name) && SOURCES.some(s => s.name === name);
+  return { ...data, offers: data.offers.filter(o => ok(o.merchant)), sources: data.sources.filter(s => ok(s.source)) };
+};
 
 const FRESH_MS = 30 * 60 * 1000;
 const allDown = (s: Snapshot) => s.sources.every(x => x.status === "blocked_or_unavailable");
@@ -14,7 +20,7 @@ const live = unstable_cache(async (type: string) => {
   const data = await collectCategory(type);
   if (allDown(data)) throw new Error("All stores unavailable");
   return data;
-}, ["offers-v3"], { revalidate: 1800 });
+}, ["offers-v4"], { revalidate: 1800 });
 
 export async function disabledStores(): Promise<string[]> {
   const client = db();
@@ -51,20 +57,19 @@ export async function getOffers(type: string): Promise<Snapshot & { failed?: boo
   if (db()) {
     try {
       const [saved, off] = await Promise.all([read(type), disabledStores()]);
-      const visible = (s: Snapshot) => ({ ...s, offers: s.offers.filter(o => !off.includes(o.merchant)) });
       if (saved) {
         if (Date.now() - Date.parse(saved.checkedAt) > FRESH_MS) {
           after(() => refresh(type).catch(error => console.error("refresh failed", type, error)));
         }
-        return visible(saved);
+        return allowed(saved, off);
       }
       const fresh = await refresh(type);
-      return fresh ? visible(fresh) : { ...EMPTY(), failed: true };
+      return fresh ? allowed(fresh, off) : { ...EMPTY(), failed: true };
     } catch (error) {
       console.error("database unavailable, collecting live", error);
     }
   }
-  try { return await live(type); }
+  try { return allowed(await live(type), []); }
   catch (error) {
     console.error("collection failed", type, error);
     return { ...EMPTY(), failed: true };
