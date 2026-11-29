@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { sameSite } from "../lib/parse";
 import { mergeSnapshot } from "../lib/snapshot";
 import { elsewhere } from "../lib/elsewhere";
-import { SOURCES } from "../lib/collect";
+import { collectCategory, SOURCES } from "../lib/collect";
 import type { Offer, Snapshot } from "../lib/types";
 
 test("buy links must stay on the store's own site", () => {
@@ -26,4 +26,15 @@ test("keeps recent offers of a store that is down", () => {
 test("shop links encode the search words and Jumia is not collected", () => {
   assert.ok(elsewhere("a&b/c").every(s => s.href.includes("a%26b%2Fc")));
   assert.equal(SOURCES.some(s => s.name.startsWith("Jumia")), false);
+});
+
+test("a refusing store is asked once and the reason is reported", async () => {
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: URL) => { asked.push(new URL(url).hostname); return new Response("", { status: 403 }); }) as typeof fetch;
+  try {
+    const data = await collectCategory("Fridges");
+    assert.equal(asked.length, SOURCES.length);
+    assert.ok(data.sources.every(s => s.detail === "store refused the request (403)"));
+  } finally { globalThis.fetch = real; }
 });

@@ -20,27 +20,45 @@ export const SOURCES: Source[] = [
 
 const AGENT = "Mozilla/5.0 (compatible; PromoFinder/1.0)";
 
-// Returns null when the store blocks us or does not answer.
-async function get(url: string | URL, accept: string, kind: string): Promise<Response | null> {
+export type Problems = Set<string>;
+
+// Plain words for why a request failed, shown in the collection status.
+export function reason(status: number): string {
+  if (status === 401 || status === 403) return "store refused the request (" + status + ")";
+  if (status === 429) return "too many requests (429)";
+  if (status === 404) return "page not found (404)";
+  return "store error (" + status + ")";
+}
+
+// Returns null on failure and records why.
+async function get(url: string | URL, accept: string, kind: string, problems: Problems): Promise<Response | null> {
   try {
     const response = await fetch(url, {
-      headers: { "User-Agent": AGENT, Accept: accept }, signal: AbortSignal.timeout(5000), cache: "no-store"
+      headers: { "User-Agent": AGENT, Accept: accept }, signal: AbortSignal.timeout(8000), cache: "no-store"
     });
-    return response.ok && (response.headers.get("content-type") || "").includes(kind) ? response : null;
-  } catch { return null; }
+    if (!response.ok) { problems.add(reason(response.status)); return null; }
+    return (response.headers.get("content-type") || "").includes(kind) ? response : null;
+  } catch (error) {
+    problems.add(error instanceof Error && error.name === "TimeoutError" ? "timed out" : "could not connect");
+    return null;
+  }
 }
+
+// If a store refuses or limits us, stop asking. We do not try to get around it.
+const refused = (problems: Problems) => [...problems].some(p => p.includes("(401)") || p.includes("(403)") || p.includes("(429)"));
 
 type WooProduct = {
   name?: string; permalink?: string; brands?: { name?: string }[]; images?: { src?: string }[];
   prices?: { price?: string; regular_price?: string; currency_code?: string; currency_minor_unit?: number };
 };
 
-async function fetchWooCommerce(source: Source, subcategory: string, checkedAt: string) {
+async function fetchWooCommerce(source: Source, subcategory: string, checkedAt: string, problems: Problems) {
   let reached = false;
   const lists = await Promise.all(CATEGORIES[subcategory].slice(0, 3).map(async keyword => {
     const api = new URL("/wp-json/wc/store/v1/products", source.url);
     api.search = new URLSearchParams({ search: keyword, on_sale: "true", per_page: "50" }).toString();
-    const response = await get(api, "application/json", "json");
+    // Most stores are not WooCommerce, so a failure here is not reported.
+    const response = await get(api, "application/json", "json", new Set());
     if (!response) return [];
     reached = true;
     const rows = await response.json().catch(() => []) as WooProduct[];
@@ -78,31 +96,39 @@ async function collectSource(source: Source, subcategory: string, checkedAt: str
       pages.push(url);
     }
   }
+  const problems: Problems = new Set();
+  const started = Date.now();
   let reached = false;
-  const [feed, ...results] = await Promise.all([
-    fetchWooCommerce(source, subcategory, checkedAt),
-    ...pages.map(async url => {
-      const response = await get(url, "text/html,application/xhtml+xml", "html");
-      if (!response) return [];
-      reached = true;
-      const html = await response.text().catch(() => "");
-      return parsePage(html.slice(0, 2_000_000), source, subcategory, checkedAt);
-    })
-  ]);
+  const read = async (url: URL) => {
+    const response = await get(url, "text/html,application/xhtml+xml", "html", problems);
+    if (!response) return [];
+    reached = true;
+    const html = await response.text().catch(() => "");
+    return parsePage(html.slice(0, 2_000_000), source, subcategory, checkedAt);
+  };
+  // Home page first, then two pages at a time, within a time budget.
+  const results: Offer[][] = [await read(pages[0])];
+  for (let i = 1; i < pages.length && !refused(problems) && Date.now() - started < 20_000; i += 2) {
+    results.push(...await Promise.all(pages.slice(i, i + 2).map(read)));
+  }
+  const feed = refused(problems) ? { offers: [] as Offer[], reached: false }
+    : await fetchWooCommerce(source, subcategory, checkedAt, problems);
   const offers = uniqueByUrl([...feed.offers, ...results.flat()]);
   const status: SourceResult["status"] = offers.length ? "collected"
     : reached || feed.reached ? "no_matching_public_promotions" : "blocked_or_unavailable";
-  return { source: source.name, status, count: offers.length, offers };
+  const detail = status === "blocked_or_unavailable" ? [...problems].join(", ") || "no readable page"
+    : status === "no_matching_public_promotions" ? "page opened, but no sale prices for this type could be read" : undefined;
+  return { source: source.name, status, count: offers.length, offers, detail };
 }
 
 export async function collectCategory(subcategory: string, disabled: string[] = []): Promise<Snapshot> {
   const checkedAt = new Date().toISOString();
   const results = await Promise.all(SOURCES.filter(s => !disabled.includes(s.name))
     .map(source => collectSource(source, subcategory, checkedAt).catch(() =>
-      ({ source: source.name, status: "blocked_or_unavailable" as const, count: 0, offers: [] as Offer[] }))));
+      ({ source: source.name, status: "blocked_or_unavailable" as const, count: 0, offers: [] as Offer[], detail: "unexpected error" }))));
   return {
     checkedAt,
     offers: results.flatMap((r, i) => r.offers.filter(o => sameSite(o.url, SOURCES.filter(s => !disabled.includes(s.name))[i].url))),
-    sources: results.map(({ source, status, count }): SourceResult => ({ source, status, count }))
+    sources: results.map(({ source, status, count, detail }): SourceResult => ({ source, status, count, detail }))
   };
 }

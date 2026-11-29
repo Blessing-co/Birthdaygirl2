@@ -23,6 +23,6 @@ export default async function Catalogue({ searchParams }: { searchParams: Params
     <div className="resultsHead"><h2>{type}</h2>{!data.failed && <span className="count">Last checked {when(data.checkedAt)}</span>}</div>
     <CatalogueView key={type + query} type={type} offers={data.offers} query={query} failed={Boolean(data.failed)} />
     <ElsewhereLinks type={type} query={query} />
-    {data.sources.length > 0 && <section className="sourceList"><h3>Retailer collection status</h3>{data.sources.map(s => <div className="sourceRow" key={s.source}><span>{s.source}</span><span>{s.status === "collected" ? "Collected " + s.count + " offers" : s.status === "blocked_or_unavailable" ? "Blocked or unavailable" : "No matching promotions found"}</span></div>)}</section>}
+    {data.sources.length > 0 && <section className="sourceList"><h3>Retailer collection status</h3>{data.sources.map(s => <div className="sourceRow" key={s.source}><span>{s.source}</span><span>{s.status === "collected" ? "Collected " + s.count + " offers" : s.status === "blocked_or_unavailable" ? "Unavailable: " + (s.detail || "no reason recorded") : "No matching promotions: " + (s.detail || "none found")}</span></div>)}</section>}
   </section>;
 }

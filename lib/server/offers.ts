@@ -20,7 +20,7 @@ const live = unstable_cache(async (type: string) => {
   const data = await collectCategory(type);
   if (allDown(data)) throw new Error("All stores unavailable");
   return data;
-}, ["offers-v4"], { revalidate: 1800 });
+}, ["offers-v5"], { revalidate: 1800 });
 
 export async function disabledStores(): Promise<string[]> {
   const client = db();
