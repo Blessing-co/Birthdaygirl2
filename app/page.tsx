@@ -5,14 +5,14 @@ import type { Offer, SourceResult } from "@/lib/types";
 
 type Data = { offers: Offer[]; sources: SourceResult[]; checkedAt: string };
 const categories = [
- {name:"Appliances",icon:"▣",subs:["Fridges","Freezers","Televisions","Washing machines","Air conditioners","Cookers"]},
- {name:"Phones & tablets",icon:"▯",subs:["Smartphones","Feature phones","Tablets","Phone accessories"]},
- {name:"Computers",icon:"⌘",subs:["Laptops","Desktops","Monitors","Computer accessories"]},
- {name:"Fashion",icon:"◇",subs:["Men's clothing","Women's clothing","Shoes","Bags"]},
- {name:"Home & living",icon:"⌂",subs:["Furniture","Kitchenware","Bedding","Lighting"]},
- {name:"Groceries",icon:"＋",subs:["Food","Drinks","Household supplies"]},
- {name:"Automotive",icon:"⌁",subs:["Car parts","Tyres","Automotive accessories"]},
- {name:"Beauty & health",icon:"✳",subs:["Skincare","Haircare","Personal care"]}
+ {name:"Appliances",subs:["Fridges","Freezers","Televisions","Washing machines","Air conditioners","Cookers"]},
+ {name:"Phones & tablets",subs:["Smartphones","Feature phones","Tablets","Phone accessories"]},
+ {name:"Computers",subs:["Laptops","Desktops","Monitors","Computer accessories"]},
+ {name:"Fashion",subs:["Men's clothing","Women's clothing","Shoes","Bags"]},
+ {name:"Home & living",subs:["Furniture","Kitchenware","Bedding","Lighting"]},
+ {name:"Groceries",subs:["Food","Drinks","Household supplies"]},
+ {name:"Automotive",subs:["Car parts","Tyres","Automotive accessories"]},
+ {name:"Beauty & health",subs:["Skincare","Haircare","Personal care"]}
 ];
 const money = (n:number,currency:string) => {
  try { return new Intl.NumberFormat("en", {style:"currency",currency: /^[A-Z]{3}$/.test(currency) ? currency : "GHS", maximumFractionDigits:2}).format(n); }
@@ -54,14 +54,13 @@ export default function Home(){
 
  return <main>
   <header className="top"><div className="wrap topinner"><a className="brand" href="#">Promo<span>Finder</span></a><nav className="nav"><a href="#categories">Catalogue</a><a href="#how">How it works</a><span>Ghana</span></nav></div></header>
-  <section className="hero"><div className="wrap"><div className="eyebrow">Compare promotions from different sellers</div><h1>Find discounts across<br/>stores in one place.</h1><p>Browse the catalogue, compare prices and versions, then buy from the original seller.</p><div className="trustline">We do not sell products. Purchases happen on the seller&apos;s platform.</div></div></section>
+  <section className="hero"><div className="wrap"><div className="eyebrow">Compare promotions from different sellers</div><h1>Find discounts across<br/>stores in one place.</h1><p>Browse the catalogue, compare prices and versions, then buy from the original seller.</p><form className="heroSearch glass" onSubmit={e=>{e.preventDefault();document.getElementById("results")?.scrollIntoView({behavior:"smooth"});}}><input aria-label={"Search in "+subcategory} placeholder={"Search in "+subcategory.toLowerCase()+"…"} value={query} onChange={e=>setQuery(e.target.value)}/><button type="submit">Search</button></form><div className="trustline">We do not sell products. Purchases happen on the seller&apos;s platform.</div></div></section>
   <section className="wrap browse" id="categories">
    <div className="sectionhead"><h2>Catalogue</h2><span className="muted">Choose a category, then a product type</span></div>
-   <div className="categoryGrid">{categories.map(c=><button key={c.name} onClick={()=>{setCategory(c.name);setSubcategory(c.subs[0]);}} className={category===c.name?"category active":"category"}><span className="catIcon">{c.icon}</span><span>{c.name}</span></button>)}</div>
+   <div className="categoryGrid">{categories.map(c=><button key={c.name} onClick={()=>{setCategory(c.name);setSubcategory(c.subs[0]);}} className={category===c.name?"category active":"category"}><span>{c.name}</span></button>)}</div>
    <div className="chips subhead">{active.subs.map(s=><button key={s} onClick={()=>setSubcategory(s)} className={subcategory===s?"chip selected":"chip"}>{s}</button>)}</div>
-   <div className="resultsHead"><h2>{subcategory}</h2><span className="count">{loading?"Collecting…":shown.length+" products"}</span></div>
+   <div className="resultsHead" id="results"><h2>{subcategory}</h2><span className="count">{loading?"Collecting…":shown.length+" products"}</span></div>
    <div className="filters">
-    <input aria-label="Search this product type" placeholder={"Search in "+subcategory.toLowerCase()+"…"} value={query} onChange={e=>setQuery(e.target.value)}/>
     <select aria-label="Brand" value={brand} onChange={e=>setBrand(e.target.value)}><option value="">All brands</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
     <select aria-label="Store" value={store} onChange={e=>setStore(e.target.value)}><option value="">All stores</option>{stores.map(s=><option key={s}>{s}</option>)}</select>
     <select aria-label="Sort" value={sort} onChange={e=>setSort(e.target.value)}><option value="price">Lowest price</option><option value="high">Highest price</option><option value="discount">Biggest discount</option></select>
