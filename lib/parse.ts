@@ -132,3 +132,12 @@ export function parsePage(html: string, source: Source, subcategory: string, che
   });
   return uniqueByUrl(found);
 }
+
+// A "Buy" link must stay on the store it came from (or one of its subdomains).
+export function sameSite(link: string, storeUrl: string): boolean {
+  try {
+    const host = new URL(link).hostname.replace(/^www\./, "");
+    const store = new URL(storeUrl).hostname.replace(/^www\./, "");
+    return host === store || host.endsWith("." + store);
+  } catch { return false; }
+}

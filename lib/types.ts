@@ -5,3 +5,4 @@ export type Offer = {
 };
 export type SourceStatus = "collected" | "no_matching_public_promotions" | "blocked_or_unavailable";
 export type SourceResult = { source: string; status: SourceStatus; count: number };
+export type Snapshot = { checkedAt: string; offers: Offer[]; sources: SourceResult[] };

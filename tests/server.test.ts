@@ -1,0 +1,22 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { sameSite } from "../lib/parse";
+import { mergeSnapshot } from "../lib/snapshot";
+import type { Offer, Snapshot } from "../lib/types";
+
+test("buy links must stay on the store's own site", () => {
+  assert.equal(sameSite("https://www.shop.test/p", "https://shop.test/"), true);
+  assert.equal(sameSite("https://m.shop.test/p", "https://www.shop.test/"), true);
+  assert.equal(sameSite("https://evilshop.test/p", "https://shop.test/"), false);
+  assert.equal(sameSite("https://shop.test.evil.com/p", "https://shop.test/"), false);
+});
+
+test("keeps recent offers of a store that is down", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  const offer = (merchant: string, checkedAt: string) => ({ merchant, checkedAt }) as Offer;
+  const previous: Snapshot = { checkedAt: "", sources: [], offers: [
+    offer("Down", "2026-11-28T00:00:00Z"), offer("Down", "2026-11-01T00:00:00Z"), offer("Up", "2026-11-28T00:00:00Z")] };
+  const next: Snapshot = { checkedAt: "", offers: [], sources: [
+    { source: "Down", status: "blocked_or_unavailable", count: 0 }, { source: "Up", status: "no_matching_public_promotions", count: 0 }] };
+  assert.deepEqual(mergeSnapshot(previous, next, now).offers, [previous.offers[0]]);
+});

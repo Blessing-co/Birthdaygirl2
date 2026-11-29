@@ -1,6 +1,6 @@
 import { CATEGORIES, matchesCategory } from "./categories";
-import { brandFrom, clean, parsePage, safeUrl, uniqueByUrl, type Source } from "./parse";
-import type { Offer, SourceResult } from "./types";
+import { brandFrom, clean, parsePage, safeUrl, sameSite, uniqueByUrl, type Source } from "./parse";
+import type { Offer, Snapshot, SourceResult } from "./types";
 
 export const SOURCES: Source[] = [
   { name: "Jumia Ghana", url: "https://www.jumia.com.gh/", country: "Ghana" },
@@ -96,13 +96,14 @@ async function collectSource(source: Source, subcategory: string, checkedAt: str
   return { source: source.name, status, count: offers.length, offers };
 }
 
-export async function collectCategory(subcategory: string, country: string) {
+export async function collectCategory(subcategory: string, disabled: string[] = []): Promise<Snapshot> {
   const checkedAt = new Date().toISOString();
-  const results = await Promise.all(SOURCES.filter(s => s.country === country)
+  const results = await Promise.all(SOURCES.filter(s => !disabled.includes(s.name))
     .map(source => collectSource(source, subcategory, checkedAt).catch(() =>
       ({ source: source.name, status: "blocked_or_unavailable" as const, count: 0, offers: [] as Offer[] }))));
   return {
-    category: subcategory, country, checkedAt, offers: results.flatMap(r => r.offers),
+    checkedAt,
+    offers: results.flatMap((r, i) => r.offers.filter(o => sameSite(o.url, SOURCES.filter(s => !disabled.includes(s.name))[i].url))),
     sources: results.map(({ source, status, count }): SourceResult => ({ source, status, count }))
   };
 }
