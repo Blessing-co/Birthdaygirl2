@@ -49,6 +49,7 @@ export default function Home(){
  const [saved,setSaved]=useState<Saved[]>([]);
  const [ready,setReady]=useState(false);
  const [showSaved,setShowSaved]=useState(false);
+ const [attempt,setAttempt]=useState(0);
 
  useEffect(()=>{
   try { const raw=localStorage.getItem("pf-saved"); if(raw) setSaved(cleanSaved(JSON.parse(raw))); } catch {}
@@ -67,7 +68,7 @@ export default function Home(){
    .then(setData)
    .catch(()=>{if(!controller.signal.aborted)setFailed(true);});
   return ()=>controller.abort();
- },[subcategory]);
+ },[subcategory,attempt]);
 
  const catalogue=useMemo(()=>buildCatalogue(data?.offers||[]),[data]);
  const brands=[...new Set(catalogue.map(p=>p.brand))].sort();
@@ -103,7 +104,7 @@ export default function Home(){
     {saved.length>0&&<p className="disclaimer">Prices may have changed since you saved them. Confirm with the seller.</p>}
    </section>}
 
-   <div className="resultsHead" id="results"><h2>{subcategory}</h2><span className="count">{loading?"Collecting…":shown.length+" products"}</span></div>
+   <div className="resultsHead" id="results"><h2>{subcategory}</h2><span className="count" aria-live="polite">{loading?"Collecting…":shown.length+" products"}</span></div>
    <div className="filters">
     <select aria-label="Brand" value={brand} onChange={e=>setBrand(e.target.value)}><option value="">All brands</option>{brands.map(b=><option key={b}>{b}</option>)}</select>
     <select aria-label="Store" value={store} onChange={e=>setStore(e.target.value)}><option value="">All stores</option>{stores.map(s=><option key={s}>{s}</option>)}</select>
@@ -123,24 +124,24 @@ export default function Home(){
      <tr><th>Cheapest at</th>{compared.map(p=><td key={p.key}><a href={p.offers[0].url} target="_blank" rel="noreferrer">{p.offers[0].merchant} ↗</a></td>)}</tr>
     </tbody></table></div></div>}
 
-   {loading?<div className="empty"><h3>Collecting current promotions</h3><p>Checking public retailer pages.</p></div>
-   :shown.length===0?<div className="empty"><h3>{failed?"Could not load promotions":"No matching promotions"}</h3><p>{failed?"Please try again.":"We only show offers actually collected from retailer pages."}</p></div>
+   {loading?<><p className="muted" role="status">Checking public retailer pages…</p><div className="productGrid" aria-busy="true">{[0,1,2].map(i=><div className="product skeleton" key={i} aria-hidden="true"><div className="skelVisual"/><div className="skelLine"/><div className="skelLine short"/></div>)}</div></>
+   :shown.length===0?<div className="empty"><h3>{failed?"Could not load promotions":"No matching promotions"}</h3><p>{failed?"Please try again.":"We only show offers actually collected from retailer pages."}</p>{failed?<button className="chip primary" onClick={()=>setAttempt(n=>n+1)}>Try again</button>:(brand||store||query)&&<button className="chip primary" onClick={()=>{setBrand("");setStore("");setQuery("");}}>Clear filters</button>}</div>
    :<div className="productGrid">{shown.map(p=>{
      const versions=catalogue.filter(v=>v.key!==p.key&&p.brand!=="Unspecified"&&v.brand===p.brand);
      const isOpen=open===p.key;
      const best=p.offers[0];
      const save=best.oldPrice&&best.oldPrice>best.newPrice?best.oldPrice-best.newPrice:0;
      return <article className="product" key={p.key}>
-      <div className="productVisual">{p.image?<img src={p.image} alt={p.name}/>:<span className="productIcon">▣</span>}
+      <div className="productVisual">{p.image?<img src={p.image} alt={p.name} loading="lazy" decoding="async"/>:<svg className="productIcon" viewBox="0 0 24 24" width="56" height="56" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg>}
        {p.stores>1&&<span className="tag">{p.stores} stores</span>}
-       <button className="saveBtn" aria-pressed={isSaved(p.key)} aria-label={isSaved(p.key)?"Remove "+p.name+" from saved":"Save "+p.name} onClick={()=>toggleSave(p)}>{isSaved(p.key)?"♥":"♡"}</button>
+       <button className="saveBtn" aria-pressed={isSaved(p.key)} aria-label={isSaved(p.key)?"Remove "+p.name+" from saved":"Save "+p.name} onClick={()=>toggleSave(p)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12 21s-7-4.4-9.3-9C1.2 8.6 3.3 5 6.8 5c2 0 3.5 1.1 5.2 3 1.7-1.9 3.2-3 5.2-3 3.5 0 5.6 3.6 4.1 7C19 16.6 12 21 12 21z" fill={isSaved(p.key)?"currentColor":"none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"/></svg></button>
       </div>
       <div className="productBody">
        <div className="productMeta">{[p.brand,...p.specs].join(" · ")}</div><h3>{p.name}</h3>
        <div className="priceRow"><strong>{p.stores>1?"From ":""}{money(p.lowest,p.currency)}</strong>{best.oldPrice&&<del>{money(best.oldPrice,p.currency)}</del>}{best.discount!==null&&<span className="discount">{best.discount}% off</span>}</div>
        {save>0&&<div className="save">You save {money(save,p.currency)}</div>}
        <div className="seller">{p.stores>1?p.stores+" stores, cheapest at ":"Seller: "}<b>{best.merchant}</b></div>
-       <div className="actions"><button className="chip" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?"":p.key)}>{isOpen?"Hide":"Prices & versions"}</button><label><input type="checkbox" checked={picked.includes(p.key)} disabled={!picked.includes(p.key)&&picked.length>=3} onChange={()=>toggle(p.key)}/> Compare</label></div>
+       <div className="actions"><button className="chip" aria-expanded={isOpen} onClick={()=>setOpen(isOpen?"":p.key)}>{isOpen?"Hide":"Prices & versions"}</button><label className="compareLabel"><input type="checkbox" checked={picked.includes(p.key)} disabled={!picked.includes(p.key)&&picked.length>=3} onChange={()=>toggle(p.key)}/> Compare</label></div>
        {isOpen&&<div className="detail">
         {p.offers.map(o=><div className="sourceRow" key={o.id}><span>{o.merchant}: <b>{money(o.newPrice,o.currency)}</b></span><a href={o.url} target="_blank" rel="noreferrer">Go to store ↗</a></div>)}
         {versions.length>0&&<><h4>Other {p.brand} versions</h4>{versions.slice(0,5).map(v=><div className="sourceRow" key={v.key}><span>{v.name}</span><a href={v.offers[0].url} target="_blank" rel="noreferrer">{money(v.lowest,v.currency)} ↗</a></div>)}</>}
